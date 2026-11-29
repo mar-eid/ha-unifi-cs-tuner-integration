@@ -100,6 +100,7 @@ New security events are fired on the Home Assistant event bus as
 | Event type | Data (all optional except **bold**) |
 |------------|---------------------------------------|
 | `cybersecurity_tuner_unknown_client_detected` | **`mac`**, `ip`, `display_name`, `network`, `vendor` |
+| `cybersecurity_tuner_firewall_alarm` | **`channel`** (`firewall`), **`alarm`** (`threat`/`rule`), **`state`** (`active`/`cleared`), `priority`, `title`, `message`, `test`, `count`, `active_since`, `last_hit`, `src_ip`, `src_name`, `dst_ip`, `dst_port`, `rule`, `device_mac`, `event_id` (app 0.3.0+) |
 | `cybersecurity_tuner_suspected_security_incident` | `severity`, **`summary`**, `src_ip`, `dst_ip`, `device_mac`, `rule` |
 | `cybersecurity_tuner_learning_completed` | **`session_id`**, `device_mac`, `display_name`, `connections`, `recommendations` |
 | `cybersecurity_tuner_rule_change_detected` | `rule_id`, `rule_name`, `change` (`added`/`removed`/`modified`), `by` (`tuner`/`external`) |
@@ -121,6 +122,36 @@ Delivery details:
 
 You can watch the events live under **Developer tools → Events → Listen to
 events**, e.g. `cybersecurity_tuner_unknown_client_detected`.
+
+### Firewall alarms in SCADA Alarm Manager
+
+App 0.3.0 and newer raise `cybersecurity_tuner_firewall_alarm` (channel
+`firewall`) the way an alarm system expects: one `state: active` when a
+condition starts, one `state: cleared` when it has been quiet for a while
+(15 min by default), not one event per log line. `alarm` is `threat` (IPS /
+threat detections) or `rule` (hits on rules marked as alarm rules in the app).
+
+For [SCADA Alarm Manager](https://github.com/mar-eid/ha-alarm-manager) there
+is a ready-made blueprint:
+
+[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fmar-eid%2Fha-unifi-cs-tuner-integration%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcybersecurity_tuner%2Ffirewall_alarm_to_scada.yaml)
+
+1. In the Alarm Center → **Channels**, create the channel **Firewall** with
+   your notification targets.
+2. **Create/Edit**: create alarms with trigger type **external** on the
+   Firewall channel, e.g. *Firewall: threat detected* (priority High) and
+   *Firewall: alarm rule hit* (Warning). Keep *Acknowledgment required* and
+   *Auto clear* on. Copy each alarm's ID from its details.
+3. Import the blueprint above (or copy
+   `blueprints/automation/cybersecurity_tuner/firewall_alarm_to_scada.yaml` to
+   `config/blueprints/automation/cybersecurity_tuner/`) and create an
+   automation from it with the two alarm IDs.
+4. In the app: **Settings → Firewall alarms → Send test alarm**. It shows up
+   in the Alarm Center and returns to normal after about a minute.
+
+`active` calls `scada_alarm_manager.trigger` with the event's `message`;
+`cleared` calls `scada_alarm_manager.clear`. Acknowledge and shelve in the
+Alarm Center as for any other alarm.
 
 ### Example: alarm automations
 

@@ -1,0 +1,89 @@
+blueprint:
+  name: Cybersecurity Tuner → SCADA Alarm Manager (firewall channel)
+  description: >-
+    Raises and clears SCADA Alarm Manager alarms from Cybersecurity Tuner's
+    firewall alarms (event `cybersecurity_tuner_firewall_alarm`, channel
+    `firewall`).
+
+
+    The app sends one `active` event when a condition starts and one `cleared`
+    event after a quiet time, so the alarm follows the SCADA lifecycle
+    (Active → Return to normal → Acknowledged) instead of flooding.
+
+
+    Before you use it, in the Alarm Center: create the channel **Firewall**,
+    then create alarms with trigger type **external** on that channel, for
+    example "Firewall: threat detected" (priority High) and "Firewall: alarm
+    rule hit" (priority Warning). Copy each alarm's ID from its details and
+    paste it below. Leave an ID empty to ignore that kind of alarm.
+  domain: automation
+  author: Cybersecurity Tuner
+  homeassistant:
+    min_version: "2025.2.0"
+  source_url: https://github.com/mar-eid/ha-unifi-cs-tuner-integration/blob/main/blueprints/automation/cybersecurity_tuner/firewall_alarm_to_scada.yaml
+  input:
+    threat_alarm_id:
+      name: Alarm ID for threats (IPS)
+      description: >-
+        SCADA Alarm Manager alarm (trigger type external) raised by IPS / threat
+        detections from the gateway.
+      default: ""
+      selector:
+        text:
+    rule_alarm_id:
+      name: Alarm ID for alarm rules
+      description: >-
+        SCADA Alarm Manager alarm (trigger type external) raised by hits on
+        firewall rules marked as alarm rules in Cybersecurity Tuner.
+      default: ""
+      selector:
+        text:
+    include_tests:
+      name: Pass on test alarms
+      description: >-
+        Forward the test alarm from Cybersecurity Tuner (Settings → Firewall
+        alarms → Send test alarm). It clears itself after about a minute.
+      default: true
+      selector:
+        boolean:
+
+mode: queued
+max: 50
+
+triggers:
+  - trigger: event
+    event_type: cybersecurity_tuner_firewall_alarm
+    event_data:
+      channel: firewall
+
+variables:
+  threat_alarm_id: !input threat_alarm_id
+  rule_alarm_id: !input rule_alarm_id
+  include_tests: !input include_tests
+  alarm_id: >-
+    {{ threat_alarm_id if trigger.event.data.alarm == 'threat'
+       else rule_alarm_id if trigger.event.data.alarm == 'rule' else '' }}
+
+conditions:
+  - condition: template
+    value_template: "{{ alarm_id | string | trim | length > 0 }}"
+  - condition: template
+    value_template: "{{ include_tests or not (trigger.event.data.test | default(false)) }}"
+
+actions:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.event.data.state == 'active' }}"
+        sequence:
+          - action: scada_alarm_manager.trigger
+            data:
+              alarm_id: "{{ alarm_id | trim }}"
+              message: "{{ trigger.event.data.message | default(trigger.event.data.title) | truncate(250) }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.event.data.state == 'cleared' }}"
+        sequence:
+          - action: scada_alarm_manager.clear
+            data:
+              alarm_id: "{{ alarm_id | trim }}"
