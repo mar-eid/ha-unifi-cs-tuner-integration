@@ -37,6 +37,9 @@ EVENT_TYPES: Final = (
     "rule_change_detected",
     "temporary_exception_expiring",
     "rollback_failed",
+    "learning_analysed",
+    "gateway_warning",
+    "firewall_alarm",  # channel "firewall", state active/cleared (app 0.3.0)
 )
 
 CAPTURE_STATUSES: Final = ["none", "running", "completed", "failed", "stopped"]
